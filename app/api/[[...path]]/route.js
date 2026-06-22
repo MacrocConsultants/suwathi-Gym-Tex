@@ -1,19 +1,10 @@
-import { MongoClient } from 'mongodb';
 import { v4 as uuidv4 } from 'uuid';
 import { NextResponse } from 'next/server';
 import { PRODUCTS, CATEGORIES } from '@/lib/data';
+import { getDb } from '@/lib/server/db';
+import { getSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/server/settings';
 
-let client;
-let db;
-
-async function connect() {
-  if (!client) {
-    client = new MongoClient(process.env.MONGO_URL);
-    await client.connect();
-    db = client.db(process.env.DB_NAME || 'swathi_textiles');
-  }
-  return db;
-}
+async function connect() { return getDb(); }
 
 function cors(res) {
   res.headers.set('Access-Control-Allow-Origin', '*');
@@ -194,6 +185,34 @@ async function handleRoute(request, { params }) {
       const body = await request.json();
       await dbi.collection('orders').updateOne({ id }, { $set: { status: body.status, updated_at: new Date().toISOString() } });
       return cors(NextResponse.json({ ok: true }));
+    }
+
+    // ===== SETTINGS =====
+    if (route === '/settings' && method === 'GET') {
+      const s = await getSettings({ force: true });
+      // Strip internal _id if present
+      const { _id, ...clean } = s;
+      return cors(NextResponse.json(clean));
+    }
+
+    if (route === '/settings' && method === 'PUT') {
+      const auth = request.headers.get('authorization');
+      if (auth !== `Bearer ${ADMIN_TOKEN}`) return cors(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
+      const body = await request.json();
+      const saved = await saveSettings(body);
+      const { _id, ...clean } = saved;
+      return cors(NextResponse.json(clean));
+    }
+
+    if (route === '/settings/reset' && method === 'POST') {
+      const auth = request.headers.get('authorization');
+      if (auth !== `Bearer ${ADMIN_TOKEN}`) return cors(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
+      // Wipe and restore defaults
+      const dbi = await connect();
+      await dbi.collection('settings').deleteOne({ _id: 'site' });
+      const saved = await getSettings({ force: true });
+      const { _id, ...clean } = saved;
+      return cors(NextResponse.json(clean));
     }
 
     // ===== ADMIN AUTH =====

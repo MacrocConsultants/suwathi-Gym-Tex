@@ -199,6 +199,44 @@ test_plan:
   test_all: false
   test_priority: "high_first"
 
+
+  - task: "Settings endpoints (GET public, PUT/Reset admin-only)"
+    implemented: true
+    working: "NA"
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: |
+          New endpoints added:
+          - GET /api/settings (public) returns merged DEFAULT_SETTINGS + DB overrides as JSON.
+          - PUT /api/settings (admin Bearer) deep-merges payload into settings document (key '_id' = 'site' in MongoDB). The `pages` object is deep-merged per page key. Returns saved settings.
+          - POST /api/settings/reset (admin) deletes the settings doc and returns DEFAULT_SETTINGS.
+          Unauthorized PUT/POST should return 401.
+          Manual smoke test passed: PUT updates tagline, GET reflects, POST reset restores default tagline.
+
+  - task: "SEO: dynamic metadata, sitemap.xml, robots.txt, per-page generateMetadata, product JSON-LD"
+    implemented: true
+    working: "NA"
+    file: "/app/app/layout.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: |
+          - Root /app/app/layout.js is now async with generateMetadata pulling from settings (title, desc, keywords, robots, icons/favicon, openGraph, twitter, verification, canonical).
+          - Root layout injects Organization/Store JSON-LD and Google Analytics when GA ID is set.
+          - /app/app/sitemap.js auto-builds list of: home, /products, /about, /location, /login, /signup, all active category URLs, all seed+DB product URLs. Inactive categories are filtered out.
+          - /app/app/robots.js: Allow / and disallow /admin, /cart, /checkout, /account, /api/. Sitemap reference included.
+          - Per-page layouts with generateMetadata: /about, /location, /login, /signup, /products, /cart, /checkout, /account.
+          - /app/app/products/[slug]/page.js converted to server component; generateMetadata returns product-specific title, description (truncated to 200), keywords, OG image (first product image), product:price + availability, canonical. ProductDetailClient renders Product JSON-LD inline.
+          Smoke test via curl: /sitemap.xml and /robots.txt return correct content; About page HTML contains canonical, OG, Twitter and JSON-LD tags.
+
 agent_communication:
   - agent: "main"
     message: |

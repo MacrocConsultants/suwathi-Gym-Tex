@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatINR } from '@/lib/format';
 import { CATEGORIES } from '@/lib/data';
 import { Switch } from '@/components/ui/switch';
-import { Loader2, Plus, Trash2, Upload, Package, ShoppingBag, IndianRupee, TrendingUp, X, Tag, Power } from 'lucide-react';
+import { Loader2, Plus, Trash2, Upload, Package, ShoppingBag, IndianRupee, TrendingUp, X, Tag, Power, Settings as SettingsIcon, Save, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
 
@@ -109,6 +109,7 @@ function AdminDash({ token, onLogout }) {
           <TabsTrigger value="orders">Orders ({orders.length})</TabsTrigger>
           <TabsTrigger value="products">Products</TabsTrigger>
           <TabsTrigger value="categories">Categories ({categories.length})</TabsTrigger>
+          <TabsTrigger value="settings"><SettingsIcon className="h-4 w-4 mr-1" /> Settings</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-6">
@@ -198,6 +199,10 @@ function AdminDash({ token, onLogout }) {
 
         <TabsContent value="categories" className="mt-6">
           <CategoriesManager token={token} categories={categories} onChange={loadAll} />
+        </TabsContent>
+
+        <TabsContent value="settings" className="mt-6">
+          <SettingsManager token={token} />
         </TabsContent>
       </Tabs>
     </div>
@@ -437,6 +442,211 @@ function CategoriesManager({ token, categories, onChange }) {
           </div>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function SettingsManager({ token }) {
+  const [s, setS] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(null);
+  const auth = { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } };
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  const cloudReady = cloudName && preset;
+
+  useEffect(() => { fetch('/api/settings').then(r=>r.json()).then(setS).catch(()=>{}); }, []);
+
+  if (!s) return <div className="text-center py-10"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>;
+
+  const set = (key, val) => setS(prev => ({ ...prev, [key]: val }));
+  const setPage = (page, key, val) => setS(prev => ({ ...prev, pages: { ...prev.pages, [page]: { ...prev.pages?.[page], [key]: val } } }));
+
+  const uploadTo = async (key, file) => {
+    if (!cloudReady) { toast.error('Cloudinary not configured'); return; }
+    setUploading(key);
+    try {
+      const fd = new FormData(); fd.append('file', file); fd.append('upload_preset', preset);
+      const r = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd });
+      const d = await r.json();
+      if (!d.secure_url) throw new Error(d.error?.message || 'Upload failed');
+      set(key, d.secure_url);
+      toast.success('Uploaded');
+    } catch (e) { toast.error(e.message); }
+    finally { setUploading(null); }
+  };
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch('/api/settings', { method: 'PUT', ...auth, body: JSON.stringify(s) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Failed');
+      setS(d);
+      toast.success('Settings saved \u2014 changes are live across all pages');
+    } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const reset = async () => {
+    if (!confirm('Reset all settings to defaults? This cannot be undone.')) return;
+    setBusy(true);
+    try {
+      const r = await fetch('/api/settings/reset', { method: 'POST', ...auth });
+      const d = await r.json();
+      setS(d);
+      toast.success('Settings reset to defaults');
+    } catch (e) { toast.error(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const pageKeys = [
+    { key: 'home', label: 'Home Page' },
+    { key: 'products', label: 'Products / Categories' },
+    { key: 'about', label: 'About Us' },
+    { key: 'location', label: 'Location' },
+    { key: 'login', label: 'Sign In' },
+    { key: 'signup', label: 'Sign Up' },
+    { key: 'cart', label: 'Cart' },
+    { key: 'checkout', label: 'Checkout' },
+    { key: 'account', label: 'Account' },
+  ];
+
+  const ImageField = ({ field, label }) => (
+    <div>
+      <Label>{label}</Label>
+      <div className="flex items-center gap-2 mt-1">
+        <Input value={s[field] || ''} onChange={(e)=>set(field, e.target.value)} placeholder="Image URL or upload" className="flex-1" />
+        <label className="px-3 py-2 rounded-md border text-sm cursor-pointer hover:border-maroon flex items-center gap-1 shrink-0">
+          {uploading === field ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Upload
+          <input type="file" accept="image/*" className="hidden" onChange={(e)=>{const f=e.target.files?.[0]; if(f) uploadTo(field, f); e.target.value='';}} disabled={uploading || !cloudReady} />
+        </label>
+        {s[field] && <div className="relative h-10 w-10 rounded overflow-hidden border shrink-0"><Image src={s[field]} alt="" fill className="object-cover" sizes="50px" unoptimized /></div>}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6 pb-20">
+      <div className="sticky top-0 z-10 bg-background py-2 -mx-2 px-2 border-b flex items-center justify-between">
+        <div>
+          <h2 className="font-display text-xl text-maroon">Site Settings</h2>
+          <p className="text-xs text-muted-foreground">Edit SEO, branding, contact details and per-page meta. Changes take effect immediately.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={reset} disabled={busy}><RotateCcw className="h-4 w-4 mr-1" /> Reset</Button>
+          <Button onClick={save} disabled={busy} className="bg-maroon text-primary-foreground"><Save className="h-4 w-4 mr-1" />{busy?'Saving...':'Save Changes'}</Button>
+        </div>
+      </div>
+
+      <Tabs defaultValue="branding">
+        <TabsList className="flex-wrap h-auto">
+          <TabsTrigger value="branding">Branding</TabsTrigger>
+          <TabsTrigger value="seo">Default SEO</TabsTrigger>
+          <TabsTrigger value="pages">Per-Page Meta</TabsTrigger>
+          <TabsTrigger value="business">Business Info</TabsTrigger>
+          <TabsTrigger value="social">Social & Analytics</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="branding" className="mt-5">
+          <Card><CardContent className="p-5 grid md:grid-cols-2 gap-4">
+            <div><Label>Site Name</Label><Input value={s.site_name||''} onChange={e=>set('site_name', e.target.value)} /></div>
+            <div><Label>Tagline</Label><Input value={s.tagline||''} onChange={e=>set('tagline', e.target.value)} /></div>
+            <ImageField field="favicon_url" label="Favicon (.ico / .png 32x32)" />
+            <ImageField field="logo_url" label="Logo (square)" />
+            <div className="md:col-span-2"><ImageField field="og_image" label="Default OG Image (1200x630 recommended)" /></div>
+            <div><Label>Primary Color (hex)</Label><Input value={s.primary_color||''} onChange={e=>set('primary_color', e.target.value)} placeholder="#7a1f2e" /></div>
+            <div><Label>Canonical Base URL (optional)</Label><Input value={s.canonical_base||''} onChange={e=>set('canonical_base', e.target.value)} placeholder="https://swathitextiles.com" /></div>
+          </CardContent></Card>
+        </TabsContent>
+
+        <TabsContent value="seo" className="mt-5">
+          <Card><CardContent className="p-5 space-y-4">
+            <p className="text-xs text-muted-foreground">These defaults are used as fallback for every page that doesn't have its own meta.</p>
+            <div><Label>Default Page Title</Label><Input value={s.default_title||''} onChange={e=>set('default_title', e.target.value)} /></div>
+            <div><Label>Default Description (max 160 chars)</Label><Textarea rows={3} value={s.default_description||''} onChange={e=>set('default_description', e.target.value)} /><div className="text-xs text-muted-foreground mt-1">{(s.default_description||'').length} chars</div></div>
+            <div><Label>Default Keywords (comma separated)</Label><Input value={s.default_keywords||''} onChange={e=>set('default_keywords', e.target.value)} /></div>
+            <div>
+              <Label>Default Robots Directive</Label>
+              <Select value={s.default_robots||'index, follow'} onValueChange={(v)=>set('default_robots', v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="index, follow">index, follow (recommended)</SelectItem>
+                  <SelectItem value="noindex, follow">noindex, follow</SelectItem>
+                  <SelectItem value="index, nofollow">index, nofollow</SelectItem>
+                  <SelectItem value="noindex, nofollow">noindex, nofollow</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Schema.org Type</Label>
+              <Select value={s.schema_type||'Store'} onValueChange={(v)=>set('schema_type', v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Store">Store</SelectItem>
+                  <SelectItem value="ClothingStore">ClothingStore</SelectItem>
+                  <SelectItem value="LocalBusiness">LocalBusiness</SelectItem>
+                  <SelectItem value="Organization">Organization</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent></Card>
+        </TabsContent>
+
+        <TabsContent value="pages" className="mt-5">
+          <div className="space-y-3">
+            {pageKeys.map(({ key, label }) => (
+              <Card key={key}>
+                <CardHeader className="pb-2"><CardTitle className="font-display text-maroon text-base">{label} <span className="text-xs font-normal text-muted-foreground">/{key === 'home' ? '' : key}</span></CardTitle></CardHeader>
+                <CardContent className="pt-2 grid md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2"><Label>Title</Label><Input value={s.pages?.[key]?.title || ''} onChange={(e)=>setPage(key, 'title', e.target.value)} placeholder="(uses default if empty)" /></div>
+                  <div className="md:col-span-2"><Label>Description</Label><Textarea rows={2} value={s.pages?.[key]?.description || ''} onChange={(e)=>setPage(key, 'description', e.target.value)} placeholder="(uses default if empty)" /></div>
+                  <div><Label>Keywords</Label><Input value={s.pages?.[key]?.keywords || ''} onChange={(e)=>setPage(key, 'keywords', e.target.value)} /></div>
+                  <div>
+                    <Label>Robots</Label>
+                    <Select value={s.pages?.[key]?.robots || 'index, follow'} onValueChange={(v)=>setPage(key, 'robots', v)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="index, follow">index, follow</SelectItem>
+                        <SelectItem value="noindex, follow">noindex, follow</SelectItem>
+                        <SelectItem value="index, nofollow">index, nofollow</SelectItem>
+                        <SelectItem value="noindex, nofollow">noindex, nofollow</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="business" className="mt-5">
+          <Card><CardContent className="p-5 grid md:grid-cols-2 gap-4">
+            <div><Label>Business Name</Label><Input value={s.business_name||''} onChange={e=>set('business_name', e.target.value)} /></div>
+            <div><Label>Phone (display)</Label><Input value={s.business_phone||''} onChange={e=>set('business_phone', e.target.value)} /></div>
+            <div><Label>WhatsApp Number (digits + country code)</Label><Input value={s.whatsapp_phone||''} onChange={e=>set('whatsapp_phone', e.target.value)} placeholder="919876543210" /></div>
+            <div><Label>Email</Label><Input type="email" value={s.business_email||''} onChange={e=>set('business_email', e.target.value)} /></div>
+            <div className="md:col-span-2"><Label>Address Line</Label><Input value={s.address_line||''} onChange={e=>set('address_line', e.target.value)} /></div>
+            <div><Label>City</Label><Input value={s.address_city||''} onChange={e=>set('address_city', e.target.value)} /></div>
+            <div><Label>State</Label><Input value={s.address_state||''} onChange={e=>set('address_state', e.target.value)} /></div>
+            <div><Label>Pincode</Label><Input value={s.address_pincode||''} onChange={e=>set('address_pincode', e.target.value)} /></div>
+            <div><Label>Country</Label><Input value={s.address_country||''} onChange={e=>set('address_country', e.target.value)} /></div>
+            <div className="md:col-span-2"><Label>Open Hours</Label><Input value={s.open_hours||''} onChange={e=>set('open_hours', e.target.value)} /></div>
+            <div className="md:col-span-2"><Label>Google Map Embed URL</Label><Input value={s.map_embed_url||''} onChange={e=>set('map_embed_url', e.target.value)} placeholder="https://www.google.com/maps?q=...&output=embed" /></div>
+          </CardContent></Card>
+        </TabsContent>
+
+        <TabsContent value="social" className="mt-5">
+          <Card><CardContent className="p-5 grid md:grid-cols-2 gap-4">
+            <div><Label>Instagram URL</Label><Input value={s.social_instagram||''} onChange={e=>set('social_instagram', e.target.value)} /></div>
+            <div><Label>Facebook URL</Label><Input value={s.social_facebook||''} onChange={e=>set('social_facebook', e.target.value)} /></div>
+            <div><Label>YouTube URL</Label><Input value={s.social_youtube||''} onChange={e=>set('social_youtube', e.target.value)} /></div>
+            <div></div>
+            <div><Label>Google Analytics ID (G-XXXX or UA-XXXX)</Label><Input value={s.google_analytics_id||''} onChange={e=>set('google_analytics_id', e.target.value)} /></div>
+            <div><Label>Google Site Verification Token</Label><Input value={s.google_site_verification||''} onChange={e=>set('google_site_verification', e.target.value)} /></div>
+          </CardContent></Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

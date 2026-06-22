@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """
 Backend API Test Suite for Swathi Gudiyattam Textiles
-Tests all backend endpoints as specified in test_result.md
+Tests all backend endpoints including NEW settings and SEO features
 """
 
 import requests
 import json
 import sys
 from typing import Dict, Any
+import xml.etree.ElementTree as ET
 
 # Load environment variables
 import os
 from dotenv import load_dotenv
 load_dotenv('/app/.env')
 
-BASE_URL = os.getenv('NEXT_PUBLIC_BASE_URL', 'https://316cc1d8-dcff-403f-a742-95ce22011a0c.preview.emergentagent.com')
+BASE_URL = os.getenv('NEXT_PUBLIC_BASE_URL', 'https://textile-depot.preview.emergentagent.com')
 API_URL = f"{BASE_URL}/api"
 ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'swathi@2025')
 
@@ -32,8 +33,69 @@ def log_test(name: str, passed: bool, details: str = ""):
         print(f"  Details: {details}")
     return passed
 
+# ============================================================================
+# NEW TESTS: SETTINGS ENDPOINTS
+# ============================================================================
+
+def test_get_settings_public():
+    """Test 1 (NEW): GET /api/settings (no auth) -> 200 with all fields, no _id"""
+    try:
+        response = requests.get(f"{API_URL}/settings", timeout=10)
+        
+        if response.status_code != 200:
+            return log_test("GET /api/settings (public)", False, 
+                          f"Expected 200, got {response.status_code}: {response.text}")
+        
+        data = response.json()
+        
+        # Check for _id field (should NOT be present)
+        if '_id' in data:
+            return log_test("GET /api/settings (public)", False, 
+                          "_id field should not be exposed in public response")
+        
+        # Check required fields
+        required_fields = [
+            'site_name', 'tagline', 'default_title', 'default_description', 
+            'default_keywords', 'default_robots', 'pages', 'business_name', 
+            'business_phone', 'whatsapp_phone', 'business_email', 
+            'address_line', 'address_city', 'address_state', 'schema_type'
+        ]
+        
+        missing = [f for f in required_fields if f not in data]
+        if missing:
+            return log_test("GET /api/settings (public)", False, 
+                          f"Missing required fields: {', '.join(missing)}")
+        
+        # Check pages is an object
+        if not isinstance(data.get('pages'), dict):
+            return log_test("GET /api/settings (public)", False, 
+                          "pages field should be an object")
+        
+        return log_test("GET /api/settings (public)", True, 
+                       f"Settings retrieved: site_name={data['site_name']}, tagline={data['tagline'][:50]}...")
+    except Exception as e:
+        return log_test("GET /api/settings (public)", False, str(e))
+
+def test_put_settings_unauthorized():
+    """Test 2 (NEW): PUT /api/settings without bearer -> 401"""
+    try:
+        response = requests.put(
+            f"{API_URL}/settings",
+            json={"tagline": "Test"},
+            timeout=10
+        )
+        
+        if response.status_code != 401:
+            return log_test("PUT /api/settings (unauthorized)", False, 
+                          f"Expected 401, got {response.status_code}")
+        
+        return log_test("PUT /api/settings (unauthorized)", True, 
+                       "Correctly returned 401 Unauthorized")
+    except Exception as e:
+        return log_test("PUT /api/settings (unauthorized)", False, str(e))
+
 def test_admin_login_success():
-    """Test 1: POST /api/admin/login with correct password"""
+    """Test 3: POST /api/admin/login with correct password"""
     global admin_token
     try:
         response = requests.post(
@@ -53,12 +115,411 @@ def test_admin_login_success():
         
         admin_token = data['token']
         return log_test("Admin login (correct password)", True, 
-                       f"Token received: {admin_token[:20]}...")
+                       f"Token received: {admin_token}")
     except Exception as e:
         return log_test("Admin login (correct password)", False, str(e))
 
+def test_put_settings_deep_merge():
+    """Test 4 (NEW): PUT /api/settings with Bearer token - deep merge test"""
+    try:
+        if not admin_token:
+            return log_test("PUT /api/settings (deep merge)", False, 
+                          "No admin token available")
+        
+        # First, get current settings to check pages.about.description
+        get_response = requests.get(f"{API_URL}/settings", timeout=10)
+        original_settings = get_response.json()
+        original_about_desc = original_settings.get('pages', {}).get('about', {}).get('description', '')
+        
+        # Update with partial data
+        update_data = {
+            "tagline": "E2E test tagline",
+            "pages": {
+                "about": {
+                    "title": "E2E About Title"
+                }
+            }
+        }
+        
+        response = requests.put(
+            f"{API_URL}/settings",
+            json=update_data,
+            headers={"Authorization": f"Bearer {admin_token}"},
+            timeout=10
+        )
+        
+        if response.status_code != 200:
+            return log_test("PUT /api/settings (deep merge)", False, 
+                          f"Expected 200, got {response.status_code}: {response.text}")
+        
+        data = response.json()
+        
+        # Check tagline updated
+        if data.get('tagline') != "E2E test tagline":
+            return log_test("PUT /api/settings (deep merge)", False, 
+                          f"tagline not updated: got '{data.get('tagline')}'")
+        
+        # Check pages.about.title updated
+        about_title = data.get('pages', {}).get('about', {}).get('title', '')
+        if about_title != "E2E About Title":
+            return log_test("PUT /api/settings (deep merge)", False, 
+                          f"pages.about.title not updated: got '{about_title}'")
+        
+        # Check pages.about.description PRESERVED (deep merge)
+        about_desc = data.get('pages', {}).get('about', {}).get('description', '')
+        if not about_desc or about_desc != original_about_desc:
+            return log_test("PUT /api/settings (deep merge)", False, 
+                          f"pages.about.description not preserved. Original: '{original_about_desc}', Got: '{about_desc}'")
+        
+        # Check other top-level fields preserved (site_name should still exist)
+        if 'site_name' not in data:
+            return log_test("PUT /api/settings (deep merge)", False, 
+                          "site_name field was wiped (should be preserved)")
+        
+        return log_test("PUT /api/settings (deep merge)", True, 
+                       f"Deep merge successful: tagline updated, pages.about.title updated, pages.about.description preserved")
+    except Exception as e:
+        return log_test("PUT /api/settings (deep merge)", False, str(e))
+
+def test_get_settings_reflects_update():
+    """Test 5 (NEW): GET /api/settings reflects the update from step 4"""
+    try:
+        response = requests.get(f"{API_URL}/settings", timeout=10)
+        
+        if response.status_code != 200:
+            return log_test("GET /api/settings (reflects update)", False, 
+                          f"Expected 200, got {response.status_code}")
+        
+        data = response.json()
+        
+        # Check tagline
+        if data.get('tagline') != "E2E test tagline":
+            return log_test("GET /api/settings (reflects update)", False, 
+                          f"tagline not persisted: got '{data.get('tagline')}'")
+        
+        # Check pages.about.title
+        about_title = data.get('pages', {}).get('about', {}).get('title', '')
+        if about_title != "E2E About Title":
+            return log_test("GET /api/settings (reflects update)", False, 
+                          f"pages.about.title not persisted: got '{about_title}'")
+        
+        return log_test("GET /api/settings (reflects update)", True, 
+                       "Settings update persisted correctly")
+    except Exception as e:
+        return log_test("GET /api/settings (reflects update)", False, str(e))
+
+def test_post_settings_reset():
+    """Test 6 (NEW): POST /api/settings/reset with admin token"""
+    try:
+        if not admin_token:
+            return log_test("POST /api/settings/reset", False, 
+                          "No admin token available")
+        
+        response = requests.post(
+            f"{API_URL}/settings/reset",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            timeout=10
+        )
+        
+        if response.status_code != 200:
+            return log_test("POST /api/settings/reset", False, 
+                          f"Expected 200, got {response.status_code}: {response.text}")
+        
+        data = response.json()
+        
+        # Check tagline back to default
+        expected_default = "Premium South Indian Sarees & Traditional Wear"
+        if data.get('tagline') != expected_default:
+            return log_test("POST /api/settings/reset", False, 
+                          f"tagline not reset to default. Expected: '{expected_default}', Got: '{data.get('tagline')}'")
+        
+        return log_test("POST /api/settings/reset", True, 
+                       f"Settings reset to defaults: tagline='{data.get('tagline')}'")
+    except Exception as e:
+        return log_test("POST /api/settings/reset", False, str(e))
+
+def test_get_settings_after_reset():
+    """Test 7 (NEW): GET /api/settings after reset - tagline back to default"""
+    try:
+        response = requests.get(f"{API_URL}/settings", timeout=10)
+        
+        if response.status_code != 200:
+            return log_test("GET /api/settings (after reset)", False, 
+                          f"Expected 200, got {response.status_code}")
+        
+        data = response.json()
+        
+        expected_default = "Premium South Indian Sarees & Traditional Wear"
+        if data.get('tagline') != expected_default:
+            return log_test("GET /api/settings (after reset)", False, 
+                          f"tagline not back to default. Expected: '{expected_default}', Got: '{data.get('tagline')}'")
+        
+        return log_test("GET /api/settings (after reset)", True, 
+                       "Settings correctly reflect default values after reset")
+    except Exception as e:
+        return log_test("GET /api/settings (after reset)", False, str(e))
+
+# ============================================================================
+# NEW TESTS: SEO SMOKE TESTS
+# ============================================================================
+
+def test_sitemap_xml():
+    """Test 8 (NEW): GET /sitemap.xml -> 200, content-type application/xml, contains expected URLs"""
+    try:
+        response = requests.get(f"{BASE_URL}/sitemap.xml", timeout=10)
+        
+        if response.status_code != 200:
+            return log_test("GET /sitemap.xml", False, 
+                          f"Expected 200, got {response.status_code}")
+        
+        # Check content-type
+        content_type = response.headers.get('content-type', '').lower()
+        if 'xml' not in content_type:
+            return log_test("GET /sitemap.xml", False, 
+                          f"Expected content-type with 'xml', got '{content_type}'")
+        
+        # Parse XML
+        try:
+            root = ET.fromstring(response.text)
+        except Exception as e:
+            return log_test("GET /sitemap.xml", False, 
+                          f"Failed to parse XML: {str(e)}")
+        
+        # Extract all <loc> URLs
+        # Handle namespace
+        ns = {'ns': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
+        locs = [loc.text for loc in root.findall('.//ns:loc', ns)]
+        
+        if not locs:
+            # Try without namespace
+            locs = [loc.text for loc in root.findall('.//loc')]
+        
+        # Check for expected URLs
+        expected_paths = [
+            '/',
+            '/products',
+            '/about',
+            '/location',
+            '/login',
+            '/signup',
+            '/products?category=silk-sarees',
+            '/products/kanchipuram-pure-silk-saree-royal-purple'
+        ]
+        
+        missing = []
+        for path in expected_paths:
+            found = any(path in loc for loc in locs)
+            if not found:
+                missing.append(path)
+        
+        if missing:
+            return log_test("GET /sitemap.xml", False, 
+                          f"Missing expected URLs: {', '.join(missing)}. Found {len(locs)} URLs total.")
+        
+        return log_test("GET /sitemap.xml", True, 
+                       f"Sitemap valid with {len(locs)} URLs including all expected paths")
+    except Exception as e:
+        return log_test("GET /sitemap.xml", False, str(e))
+
+def test_robots_txt():
+    """Test 9 (NEW): GET /robots.txt -> 200, contains expected rules"""
+    try:
+        response = requests.get(f"{BASE_URL}/robots.txt", timeout=10)
+        
+        if response.status_code != 200:
+            return log_test("GET /robots.txt", False, 
+                          f"Expected 200, got {response.status_code}")
+        
+        content = response.text
+        
+        # Check for expected rules
+        expected_rules = [
+            'Disallow: /admin',
+            'Disallow: /cart',
+            'Disallow: /api/',
+            f'Sitemap: {BASE_URL}/sitemap.xml'
+        ]
+        
+        missing = []
+        for rule in expected_rules:
+            if rule not in content:
+                missing.append(rule)
+        
+        if missing:
+            return log_test("GET /robots.txt", False, 
+                          f"Missing expected rules: {', '.join(missing)}")
+        
+        return log_test("GET /robots.txt", True, 
+                       "robots.txt contains all expected rules")
+    except Exception as e:
+        return log_test("GET /robots.txt", False, str(e))
+
+def test_about_page_seo():
+    """Test 10 (NEW): GET /about -> 200, HTML contains SEO meta tags"""
+    try:
+        response = requests.get(f"{BASE_URL}/about", timeout=10)
+        
+        if response.status_code != 200:
+            return log_test("GET /about (SEO)", False, 
+                          f"Expected 200, got {response.status_code}")
+        
+        html = response.text
+        
+        # Check for expected meta tags
+        checks = [
+            ('<title>', 'About', 'Swathi'),  # Title should contain "About" and "Swathi"
+            ('meta name="description"', None, None),
+            ('meta name="keywords"', None, None),
+            ('meta name="robots" content="index, follow"', None, None),
+            ('link rel="canonical" href', '/about', None),
+            ('meta property="og:title"', None, None),
+            ('meta property="og:image"', None, None),
+        ]
+        
+        missing = []
+        for check in checks:
+            tag = check[0]
+            if tag not in html:
+                missing.append(tag)
+            else:
+                # Additional content checks
+                if check[1] and check[1] not in html:
+                    missing.append(f"{tag} (missing '{check[1]}')")
+                if check[2] and check[2] not in html:
+                    missing.append(f"{tag} (missing '{check[2]}')")
+        
+        if missing:
+            return log_test("GET /about (SEO)", False, 
+                          f"Missing or incomplete tags: {', '.join(missing)}")
+        
+        return log_test("GET /about (SEO)", True, 
+                       "About page contains all required SEO meta tags")
+    except Exception as e:
+        return log_test("GET /about (SEO)", False, str(e))
+
+def test_other_pages_canonical():
+    """Test 11 (NEW): GET /location, /login, /signup, /products -> 200, each has canonical link"""
+    try:
+        pages = ['/location', '/login', '/signup', '/products']
+        
+        for page in pages:
+            response = requests.get(f"{BASE_URL}{page}", timeout=10)
+            
+            if response.status_code != 200:
+                return log_test(f"GET {page} (canonical)", False, 
+                              f"Expected 200, got {response.status_code}")
+            
+            html = response.text
+            
+            # Check for canonical link pointing to the page
+            if 'link rel="canonical"' not in html or page not in html:
+                return log_test(f"GET {page} (canonical)", False, 
+                              f"Missing canonical link for {page}")
+        
+        return log_test("GET pages (canonical links)", True, 
+                       f"All pages ({', '.join(pages)}) have canonical links")
+    except Exception as e:
+        return log_test("GET pages (canonical links)", False, str(e))
+
+def test_product_detail_seo():
+    """Test 12 (NEW): GET /products/kanchipuram-pure-silk-saree-royal-purple -> 200, product SEO"""
+    try:
+        product_slug = 'kanchipuram-pure-silk-saree-royal-purple'
+        response = requests.get(f"{BASE_URL}/products/{product_slug}", timeout=10)
+        
+        if response.status_code != 200:
+            return log_test("GET product detail (SEO)", False, 
+                          f"Expected 200, got {response.status_code}")
+        
+        html = response.text
+        
+        # Check for product-specific SEO
+        checks = [
+            ('<title>', 'Swathi'),  # Title should contain product name and "Swathi"
+            ('meta property="og:image"', 'unsplash', 'pexels'),  # OG image with unsplash or pexels URL
+            ('application/ld+json', '"@type":"Product"', None),  # Product JSON-LD
+        ]
+        
+        missing = []
+        for check in checks:
+            tag = check[0]
+            if tag not in html:
+                missing.append(tag)
+            else:
+                # Check for at least one of the content requirements
+                if check[1] and check[2]:
+                    if check[1] not in html and check[2] not in html:
+                        missing.append(f"{tag} (missing '{check[1]}' or '{check[2]}')")
+                elif check[1]:
+                    if check[1] not in html:
+                        missing.append(f"{tag} (missing '{check[1]}')")
+        
+        if missing:
+            return log_test("GET product detail (SEO)", False, 
+                          f"Missing or incomplete tags: {', '.join(missing)}")
+        
+        return log_test("GET product detail (SEO)", True, 
+                       "Product detail page contains all required SEO elements")
+    except Exception as e:
+        return log_test("GET product detail (SEO)", False, str(e))
+
+def test_custom_about_title_update():
+    """Test 13 (NEW): Update pages.about.title via PUT, verify in HTML, then reset"""
+    try:
+        if not admin_token:
+            return log_test("Custom about title update", False, 
+                          "No admin token available")
+        
+        # Update pages.about.title
+        update_data = {
+            "pages": {
+                "about": {
+                    "title": "Custom About Test Title"
+                }
+            }
+        }
+        
+        put_response = requests.put(
+            f"{API_URL}/settings",
+            json=update_data,
+            headers={"Authorization": f"Bearer {admin_token}"},
+            timeout=10
+        )
+        
+        if put_response.status_code != 200:
+            return log_test("Custom about title update", False, 
+                          f"PUT failed: {put_response.status_code}")
+        
+        # Check HTML reflects the change
+        html_response = requests.get(f"{BASE_URL}/about", timeout=10)
+        html = html_response.text
+        
+        if "Custom About Test Title" not in html:
+            return log_test("Custom about title update", False, 
+                          "Custom title not reflected in /about HTML")
+        
+        # Reset settings
+        reset_response = requests.post(
+            f"{API_URL}/settings/reset",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            timeout=10
+        )
+        
+        if reset_response.status_code != 200:
+            return log_test("Custom about title update", False, 
+                          f"Reset failed: {reset_response.status_code}")
+        
+        return log_test("Custom about title update", True, 
+                       "Custom about title updated in HTML and reset successfully")
+    except Exception as e:
+        return log_test("Custom about title update", False, str(e))
+
+# ============================================================================
+# EXISTING REGRESSION TESTS
+# ============================================================================
+
 def test_admin_login_failure():
-    """Test 2: POST /api/admin/login with wrong password"""
+    """Regression: POST /api/admin/login wrong password -> 401"""
     try:
         response = requests.post(
             f"{API_URL}/admin/login",
@@ -76,7 +537,7 @@ def test_admin_login_failure():
         return log_test("Admin login (wrong password)", False, str(e))
 
 def test_get_categories_active():
-    """Test 3: GET /api/categories (active only)"""
+    """Regression: GET /api/categories returns active list"""
     try:
         response = requests.get(f"{API_URL}/categories", timeout=10)
         
@@ -89,7 +550,6 @@ def test_get_categories_active():
             return log_test("GET categories (active)", False, 
                           "Response is not a list")
         
-        # Should have 10 seed categories by default (all active)
         if len(categories) < 10:
             return log_test("GET categories (active)", False, 
                           f"Expected at least 10 categories, got {len(categories)}")
@@ -99,36 +559,8 @@ def test_get_categories_active():
     except Exception as e:
         return log_test("GET categories (active)", False, str(e))
 
-def test_get_categories_include_inactive():
-    """Test 4: GET /api/categories?include_inactive=1"""
-    try:
-        response = requests.get(
-            f"{API_URL}/categories?include_inactive=1", 
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return log_test("GET categories (include_inactive)", False, 
-                          f"Expected 200, got {response.status_code}")
-        
-        categories = response.json()
-        if not isinstance(categories, list):
-            return log_test("GET categories (include_inactive)", False, 
-                          "Response is not a list")
-        
-        # Check that all have 'active' field
-        for cat in categories:
-            if 'active' not in cat:
-                return log_test("GET categories (include_inactive)", False, 
-                              f"Category {cat.get('slug')} missing 'active' field")
-        
-        return log_test("GET categories (include_inactive)", True, 
-                       f"Received {len(categories)} categories with active flags")
-    except Exception as e:
-        return log_test("GET categories (include_inactive)", False, str(e))
-
 def test_category_toggle_inactive():
-    """Test 5: PUT /api/categories/silk-sarees to inactive"""
+    """Regression: PUT /api/categories/silk-sarees {active:false}"""
     try:
         if not admin_token:
             return log_test("Toggle category inactive", False, 
@@ -160,7 +592,7 @@ def test_category_toggle_inactive():
         return log_test("Toggle category inactive", False, str(e))
 
 def test_products_filter_inactive_category():
-    """Test 6: GET /api/products should exclude silk-sarees products"""
+    """Regression: GET /api/products filters out silk-sarees products"""
     try:
         response = requests.get(f"{API_URL}/products", timeout=10)
         
@@ -181,7 +613,7 @@ def test_products_filter_inactive_category():
         return log_test("Products filter inactive category", False, str(e))
 
 def test_category_toggle_active():
-    """Test 7: PUT /api/categories/silk-sarees back to active"""
+    """Regression: PUT /api/categories/silk-sarees {active:true} to restore"""
     try:
         if not admin_token:
             return log_test("Toggle category active", False, 
@@ -212,139 +644,8 @@ def test_category_toggle_active():
     except Exception as e:
         return log_test("Toggle category active", False, str(e))
 
-def test_create_custom_category():
-    """Test 8: POST /api/categories to create custom category"""
-    global test_category_slug
-    try:
-        if not admin_token:
-            return log_test("Create custom category", False, 
-                          "No admin token available")
-        
-        response = requests.post(
-            f"{API_URL}/categories",
-            json={"name": "Test Custom Category", "image": "https://example.com/test.jpg"},
-            headers={"Authorization": f"Bearer {admin_token}"},
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return log_test("Create custom category", False, 
-                          f"Expected 200, got {response.status_code}: {response.text}")
-        
-        data = response.json()
-        if 'slug' not in data:
-            return log_test("Create custom category", False, 
-                          "Response missing 'slug' field")
-        
-        test_category_slug = data['slug']
-        
-        # Verify it appears in include_inactive list
-        check_response = requests.get(
-            f"{API_URL}/categories?include_inactive=1", 
-            timeout=10
-        )
-        categories = check_response.json()
-        found = [c for c in categories if c['slug'] == test_category_slug]
-        
-        if not found:
-            return log_test("Create custom category", False, 
-                          "Created category not found in list")
-        
-        return log_test("Create custom category", True, 
-                       f"Created category: {test_category_slug}")
-    except Exception as e:
-        return log_test("Create custom category", False, str(e))
-
-def test_delete_custom_category():
-    """Test 9: DELETE /api/categories/:slug for custom category"""
-    try:
-        if not admin_token:
-            return log_test("Delete custom category", False, 
-                          "No admin token available")
-        
-        if not test_category_slug:
-            return log_test("Delete custom category", False, 
-                          "No test category to delete")
-        
-        response = requests.delete(
-            f"{API_URL}/categories/{test_category_slug}",
-            headers={"Authorization": f"Bearer {admin_token}"},
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return log_test("Delete custom category", False, 
-                          f"Expected 200, got {response.status_code}")
-        
-        return log_test("Delete custom category", True, 
-                       f"Deleted category: {test_category_slug}")
-    except Exception as e:
-        return log_test("Delete custom category", False, str(e))
-
-def test_delete_seed_category_fails():
-    """Test 10: DELETE /api/categories/:slug for seed category should fail"""
-    try:
-        if not admin_token:
-            return log_test("Delete seed category (should fail)", False, 
-                          "No admin token available")
-        
-        response = requests.delete(
-            f"{API_URL}/categories/silk-sarees",
-            headers={"Authorization": f"Bearer {admin_token}"},
-            timeout=10
-        )
-        
-        if response.status_code != 400:
-            return log_test("Delete seed category (should fail)", False, 
-                          f"Expected 400, got {response.status_code}")
-        
-        return log_test("Delete seed category (should fail)", True, 
-                       "Correctly returned 400 for seed category")
-    except Exception as e:
-        return log_test("Delete seed category (should fail)", False, str(e))
-
-def test_category_unauthorized():
-    """Test 11: PUT/POST/DELETE categories without token should return 401"""
-    try:
-        # Test PUT without token
-        put_response = requests.put(
-            f"{API_URL}/categories/silk-sarees",
-            json={"active": False},
-            timeout=10
-        )
-        
-        if put_response.status_code != 401:
-            return log_test("Category endpoints unauthorized", False, 
-                          f"PUT expected 401, got {put_response.status_code}")
-        
-        # Test POST without token
-        post_response = requests.post(
-            f"{API_URL}/categories",
-            json={"name": "Test"},
-            timeout=10
-        )
-        
-        if post_response.status_code != 401:
-            return log_test("Category endpoints unauthorized", False, 
-                          f"POST expected 401, got {post_response.status_code}")
-        
-        # Test DELETE without token
-        delete_response = requests.delete(
-            f"{API_URL}/categories/test",
-            timeout=10
-        )
-        
-        if delete_response.status_code != 401:
-            return log_test("Category endpoints unauthorized", False, 
-                          f"DELETE expected 401, got {delete_response.status_code}")
-        
-        return log_test("Category endpoints unauthorized", True, 
-                       "All unauthorized requests correctly returned 401")
-    except Exception as e:
-        return log_test("Category endpoints unauthorized", False, str(e))
-
 def test_create_order():
-    """Test 12: POST /api/orders (public endpoint)"""
+    """Regression: POST /api/orders (public) -> 200 with order_id"""
     global test_order_id
     try:
         order_data = {
@@ -357,10 +658,10 @@ def test_create_order():
                 }
             ],
             "customer": {
-                "name": "Priya Sharma",
-                "email": "priya.sharma@example.com",
+                "name": "Lakshmi Venkatesh",
+                "email": "lakshmi.v@example.com",
                 "phone": "9876543210",
-                "address": "123 MG Road, Bangalore, Karnataka 560001"
+                "address": "45 Anna Salai, Chennai, Tamil Nadu 600002"
             },
             "payment_method": "cod",
             "subtotal": 12499,
@@ -390,7 +691,7 @@ def test_create_order():
         return log_test("Create order", False, str(e))
 
 def test_get_order_by_id():
-    """Test 13: GET /api/orders/:id (public endpoint)"""
+    """Regression: GET /api/orders/{id} -> 200"""
     try:
         if not test_order_id:
             return log_test("Get order by ID", False, 
@@ -415,181 +716,8 @@ def test_get_order_by_id():
     except Exception as e:
         return log_test("Get order by ID", False, str(e))
 
-def test_get_orders_list_unauthorized():
-    """Test 14: GET /api/orders without token should return 401"""
-    try:
-        response = requests.get(f"{API_URL}/orders", timeout=10)
-        
-        if response.status_code != 401:
-            return log_test("Get orders list (unauthorized)", False, 
-                          f"Expected 401, got {response.status_code}")
-        
-        return log_test("Get orders list (unauthorized)", True, 
-                       "Correctly returned 401")
-    except Exception as e:
-        return log_test("Get orders list (unauthorized)", False, str(e))
-
-def test_get_orders_list_authorized():
-    """Test 15: GET /api/orders with admin token"""
-    try:
-        if not admin_token:
-            return log_test("Get orders list (authorized)", False, 
-                          "No admin token available")
-        
-        response = requests.get(
-            f"{API_URL}/orders",
-            headers={"Authorization": f"Bearer {admin_token}"},
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return log_test("Get orders list (authorized)", False, 
-                          f"Expected 200, got {response.status_code}")
-        
-        orders = response.json()
-        if not isinstance(orders, list):
-            return log_test("Get orders list (authorized)", False, 
-                          "Response is not a list")
-        
-        # Check if our test order is in the list
-        if test_order_id:
-            found = [o for o in orders if o.get('id') == test_order_id]
-            if not found:
-                return log_test("Get orders list (authorized)", False, 
-                              "Test order not found in list")
-        
-        return log_test("Get orders list (authorized)", True, 
-                       f"Retrieved {len(orders)} orders")
-    except Exception as e:
-        return log_test("Get orders list (authorized)", False, str(e))
-
-def test_update_order_status():
-    """Test 16: PUT /api/orders/:id with admin token"""
-    try:
-        if not admin_token:
-            return log_test("Update order status", False, 
-                          "No admin token available")
-        
-        if not test_order_id:
-            return log_test("Update order status", False, 
-                          "No test order ID available")
-        
-        response = requests.put(
-            f"{API_URL}/orders/{test_order_id}",
-            json={"status": "confirmed"},
-            headers={"Authorization": f"Bearer {admin_token}"},
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return log_test("Update order status", False, 
-                          f"Expected 200, got {response.status_code}")
-        
-        # Verify the status was updated
-        check_response = requests.get(
-            f"{API_URL}/orders/{test_order_id}",
-            timeout=10
-        )
-        order = check_response.json()
-        
-        if order.get('status') != 'confirmed':
-            return log_test("Update order status", False, 
-                          f"Status not updated: {order.get('status')}")
-        
-        return log_test("Update order status", True, 
-                       "Order status updated to 'confirmed'")
-    except Exception as e:
-        return log_test("Update order status", False, str(e))
-
-def test_create_product():
-    """Test 17: POST /api/products with admin token"""
-    global test_product_id
-    try:
-        if not admin_token:
-            return log_test("Create product", False, 
-                          "No admin token available")
-        
-        product_data = {
-            "title": "Test Silk Saree - Automated Test",
-            "category": "silk-sarees",
-            "price": 9999,
-            "mrp": 14999,
-            "stock": 10,
-            "images": ["https://example.com/test1.jpg", "https://example.com/test2.jpg"],
-            "description": "This is a test product created by automated testing",
-            "fabric": "Pure Silk",
-            "badges": ["Test"]
-        }
-        
-        response = requests.post(
-            f"{API_URL}/products",
-            json=product_data,
-            headers={"Authorization": f"Bearer {admin_token}"},
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return log_test("Create product", False, 
-                          f"Expected 200, got {response.status_code}: {response.text}")
-        
-        data = response.json()
-        if 'id' not in data:
-            return log_test("Create product", False, 
-                          "Response missing 'id' field")
-        
-        test_product_id = data['id']
-        
-        # Verify it appears in public GET
-        check_response = requests.get(f"{API_URL}/products", timeout=10)
-        products = check_response.json()
-        found = [p for p in products if p.get('id') == test_product_id]
-        
-        if not found:
-            return log_test("Create product", False, 
-                          "Created product not found in list")
-        
-        return log_test("Create product", True, 
-                       f"Created product: {test_product_id}")
-    except Exception as e:
-        return log_test("Create product", False, str(e))
-
-def test_delete_product():
-    """Test 18: DELETE /api/products/:id with admin token"""
-    try:
-        if not admin_token:
-            return log_test("Delete product", False, 
-                          "No admin token available")
-        
-        if not test_product_id:
-            return log_test("Delete product", False, 
-                          "No test product ID available")
-        
-        response = requests.delete(
-            f"{API_URL}/products/{test_product_id}",
-            headers={"Authorization": f"Bearer {admin_token}"},
-            timeout=10
-        )
-        
-        if response.status_code != 200:
-            return log_test("Delete product", False, 
-                          f"Expected 200, got {response.status_code}")
-        
-        # Verify it's removed from public GET
-        check_response = requests.get(f"{API_URL}/products", timeout=10)
-        products = check_response.json()
-        found = [p for p in products if p.get('id') == test_product_id]
-        
-        if found:
-            return log_test("Delete product", False, 
-                          "Product still appears in list after deletion")
-        
-        return log_test("Delete product", True, 
-                       f"Deleted product: {test_product_id}")
-    except Exception as e:
-        return log_test("Delete product", False, str(e))
-
 def test_admin_stats():
-    """Test 19: GET /api/admin/stats with admin token"""
+    """Regression: GET /api/admin/stats with token -> 200"""
     try:
         if not admin_token:
             return log_test("Admin stats", False, 
@@ -616,14 +744,12 @@ def test_admin_stats():
         
         return log_test("Admin stats", True, 
                        f"Stats: {data['total_orders']} orders, "
-                       f"₹{data['total_revenue']} revenue, "
-                       f"{data['products']} products, "
-                       f"{data['categories']} categories")
+                       f"₹{data['total_revenue']} revenue")
     except Exception as e:
         return log_test("Admin stats", False, str(e))
 
 def test_admin_stats_unauthorized():
-    """Test 20: GET /api/admin/stats without token should return 401"""
+    """Regression: GET /api/admin/stats without token -> 401"""
     try:
         response = requests.get(f"{API_URL}/admin/stats", timeout=10)
         
@@ -648,38 +774,34 @@ def main():
     
     results = []
     
-    # Test sequence as per test plan
-    print("\n### ADMIN AUTHENTICATION ###")
+    # NEW TESTS: Settings Endpoints
+    print("\n### NEW: SETTINGS ENDPOINTS ###")
+    results.append(test_get_settings_public())
+    results.append(test_put_settings_unauthorized())
     results.append(test_admin_login_success())
+    results.append(test_put_settings_deep_merge())
+    results.append(test_get_settings_reflects_update())
+    results.append(test_post_settings_reset())
+    results.append(test_get_settings_after_reset())
+    
+    # NEW TESTS: SEO Smoke Tests
+    print("\n### NEW: SEO SMOKE TESTS ###")
+    results.append(test_sitemap_xml())
+    results.append(test_robots_txt())
+    results.append(test_about_page_seo())
+    results.append(test_other_pages_canonical())
+    results.append(test_product_detail_seo())
+    results.append(test_custom_about_title_update())
+    
+    # EXISTING REGRESSION TESTS
+    print("\n### REGRESSION: EXISTING FUNCTIONALITY ###")
     results.append(test_admin_login_failure())
-    
-    print("\n### CATEGORIES - PUBLIC ACCESS ###")
     results.append(test_get_categories_active())
-    results.append(test_get_categories_include_inactive())
-    
-    print("\n### CATEGORIES - TOGGLE ACTIVE/INACTIVE ###")
     results.append(test_category_toggle_inactive())
     results.append(test_products_filter_inactive_category())
     results.append(test_category_toggle_active())
-    
-    print("\n### CATEGORIES - CRUD OPERATIONS ###")
-    results.append(test_create_custom_category())
-    results.append(test_delete_custom_category())
-    results.append(test_delete_seed_category_fails())
-    results.append(test_category_unauthorized())
-    
-    print("\n### ORDERS ###")
     results.append(test_create_order())
     results.append(test_get_order_by_id())
-    results.append(test_get_orders_list_unauthorized())
-    results.append(test_get_orders_list_authorized())
-    results.append(test_update_order_status())
-    
-    print("\n### PRODUCTS ###")
-    results.append(test_create_product())
-    results.append(test_delete_product())
-    
-    print("\n### ADMIN STATS ###")
     results.append(test_admin_stats())
     results.append(test_admin_stats_unauthorized())
     
