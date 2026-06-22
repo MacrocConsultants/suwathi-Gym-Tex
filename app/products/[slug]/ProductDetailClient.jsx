@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import ProductCard from '@/components/site/ProductCard';
 import { Star, Heart, ShoppingBag, Share2, Truck, ShieldCheck, RefreshCw, MessageCircle, Check } from 'lucide-react';
 import MobileStickyAddToCart from '@/components/site/MobileStickyAddToCart';
+import SizeGuide from '@/components/site/SizeGuide';
 
 export default function ProductDetailClient({ product, slug }) {
   if (!product) notFound();
@@ -123,7 +124,10 @@ export default function ProductDetailClient({ product, slug }) {
           )}
           {product.sizes?.length > 0 && (
             <div className="mb-4">
-              <div className="text-sm font-medium mb-2">Size: <span className="text-maroon">{size}</span></div>
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-sm font-medium">Size: <span className="text-maroon">{size}</span></div>
+                <SizeGuide sizes={product.sizes} />
+              </div>
               <div className="flex flex-wrap gap-2">
                 {product.sizes.map(s => (
                   <button key={s} onClick={()=>setSize(s)} className={`px-4 py-1.5 rounded-md text-sm border ${size===s ? 'border-maroon bg-maroon text-primary-foreground':'border-border hover:border-maroon'}`}>{s}</button>

@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { formatINR } from '@/lib/format';
-import { CATEGORIES } from '@/lib/data';
+import { CATEGORIES, SIZE_TEMPLATES } from '@/lib/data';
 import { Switch } from '@/components/ui/switch';
 import { Loader2, Plus, Trash2, Upload, Package, ShoppingBag, IndianRupee, TrendingUp, X, Tag, Power, Settings as SettingsIcon, Save, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -224,7 +224,7 @@ function StatCard({ icon, label, value }) {
 }
 
 function ProductForm({ token, onSaved }) {
-  const [form, setForm] = useState({ title:'', category:'silk-sarees', price:'', mrp:'', stock:'10', description:'', fabric:'', length:'', care:'', colors:'', sizes:'Free Size', images:[] });
+  const [form, setForm] = useState({ title:'', category:'silk-sarees', price:'', mrp:'', stock:'10', description:'', fabric:'', length:'', care:'', colors:'', sizeTemplate:'free', sizes:['Free Size'], customSize:'', images:[] });
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -260,14 +260,15 @@ function ProductForm({ token, onSaved }) {
         stock: Number(form.stock || 0),
         description: form.description, fabric: form.fabric, length: form.length, care: form.care,
         colors: form.colors ? form.colors.split(',').map(s=>s.trim()).filter(Boolean) : [],
-        sizes: form.sizes ? form.sizes.split(',').map(s=>s.trim()).filter(Boolean) : ['Free Size'],
+        sizes: form.sizes.length ? form.sizes : ['Free Size'],
+        size_template: form.sizeTemplate,
         images: form.images,
         featured: false,
       };
       const r = await fetch('/api/products', { method:'POST', headers: { 'Content-Type':'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
       if (!r.ok) throw new Error('Save failed');
       toast.success('Product created');
-      setForm({ title:'', category:'silk-sarees', price:'', mrp:'', stock:'10', description:'', fabric:'', length:'', care:'', colors:'', sizes:'Free Size', images:[] });
+      setForm({ title:'', category:'silk-sarees', price:'', mrp:'', stock:'10', description:'', fabric:'', length:'', care:'', colors:'', sizeTemplate:'free', sizes:['Free Size'], customSize:'', images:[] });
       onSaved();
     } catch (e) { toast.error(e.message); }
     finally { setBusy(false); }
@@ -292,7 +293,34 @@ function ProductForm({ token, onSaved }) {
           <div><Label>Length</Label><Input value={form.length} onChange={onChange('length')} /></div>
           <div><Label>Care</Label><Input value={form.care} onChange={onChange('care')} /></div>
           <div><Label>Colors (comma sep)</Label><Input value={form.colors} onChange={onChange('colors')} placeholder="Red, Blue, Green" /></div>
-          <div><Label>Sizes (comma sep)</Label><Input value={form.sizes} onChange={onChange('sizes')} /></div>
+          <div>
+            <Label>Size Template</Label>
+            <Select value={form.sizeTemplate} onValueChange={(v)=>setForm(s=>({ ...s, sizeTemplate: v, sizes: [...SIZE_TEMPLATES[v].sizes] }))}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(SIZE_TEMPLATES).map(([k, t]) => <SelectItem key={k} value={k}>{t.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="md:col-span-2">
+            <Label>Available Sizes <span className="text-xs text-muted-foreground">(click chips to toggle; add custom below)</span></Label>
+            <div className="flex flex-wrap gap-1.5 mt-1">
+              {SIZE_TEMPLATES[form.sizeTemplate].sizes.map(sz => {
+                const active = form.sizes.includes(sz);
+                return (
+                  <button key={sz} type="button" onClick={()=>setForm(s=>({ ...s, sizes: active ? s.sizes.filter(x=>x!==sz) : [...s.sizes, sz] }))} className={`px-3 py-1 rounded-md text-xs border ${active ? 'bg-maroon text-primary-foreground border-maroon':'bg-card border-border hover:border-maroon'}`}>{sz}</button>
+                );
+              })}
+              {form.sizes.filter(sz => !SIZE_TEMPLATES[form.sizeTemplate].sizes.includes(sz)).map(sz => (
+                <button key={sz} type="button" onClick={()=>setForm(s=>({ ...s, sizes: s.sizes.filter(x=>x!==sz) }))} className="px-3 py-1 rounded-md text-xs border bg-secondary/30 border-secondary text-secondary-foreground flex items-center gap-1">{sz}<X className="h-3 w-3" /></button>
+              ))}
+            </div>
+            <div className="flex gap-2 mt-2">
+              <Input value={form.customSize} onChange={(e)=>setForm(s=>({...s,customSize:e.target.value}))} placeholder="Add a custom size (e.g. 42, XS, 6Y)" className="flex-1" />
+              <Button type="button" variant="outline" size="sm" onClick={()=>{ const v=(form.customSize||'').trim(); if(!v) return; setForm(s=>({ ...s, sizes: s.sizes.includes(v)?s.sizes:[...s.sizes,v], customSize:'' })); }}>Add</Button>
+            </div>
+            {form.sizes.length === 0 && <p className="text-xs text-orange-600 mt-1">Pick at least one size or it will default to "Free Size".</p>}
+          </div>
           <div className="md:col-span-2"><Label>Description</Label><Textarea value={form.description} onChange={onChange('description')} rows={3} /></div>
           <div className="md:col-span-2">
             <Label>Images {cloudReady ? '' : <span className="text-orange-600 text-xs">(Cloudinary not configured)</span>}</Label>
