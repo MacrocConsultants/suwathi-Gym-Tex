@@ -55,7 +55,7 @@ export default function Header({ settings = {} }) {
 
         <Link href="/" className="flex items-center gap-2 shrink-0">
           {settings.logo_url ? (
-            <Image src={settings.logo_url} alt={name} width={40} height={40} className="rounded-full object-cover" unoptimized />
+            <Image src={settings.logo_url} alt={name} width={40} height={40} className="rounded-full object-cover" />
           ) : (
             <div className="h-10 w-10 rounded-full gradient-maroon grid place-items-center text-secondary font-display text-lg">{name.charAt(0)}</div>
           )}

@@ -126,7 +126,7 @@ function Checkout() {
             <div className="space-y-2 max-h-64 overflow-auto pr-1">
               {items.map(i => (
                 <div key={i.key} className="flex gap-3 items-center text-sm">
-                  <div className="relative h-12 w-12 rounded overflow-hidden bg-muted shrink-0"><Image src={i.image} alt="" fill className="object-cover" sizes="50px" unoptimized /></div>
+                  <div className="relative h-12 w-12 rounded overflow-hidden bg-muted shrink-0"><Image src={i.image} alt="" fill className="object-cover" sizes="50px" /></div>
                   <div className="flex-1 min-w-0"><div className="truncate">{i.title}</div><div className="text-xs text-muted-foreground">x{i.qty}</div></div>
                   <div className="text-sm font-medium">{formatINR(i.price*i.qty)}</div>
                 </div>

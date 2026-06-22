@@ -70,13 +70,13 @@ export default function ProductDetailClient({ product, slug }) {
       <div className="grid lg:grid-cols-2 gap-8">
         <div>
           <div className="relative aspect-[3/4] overflow-hidden rounded-xl border border-border bg-muted cursor-zoom-in" onClick={()=>setZoom(true)}>
-            <Image src={product.images[activeImg]} alt={product.title} fill className="object-cover" sizes="(max-width:768px) 100vw, 50vw" priority unoptimized />
+            <Image src={product.images[activeImg]} alt={product.title} fill className="object-cover" sizes="(max-width:768px) 100vw, 50vw" priority />
             {off > 0 && <Badge className="absolute top-3 right-3 bg-secondary text-secondary-foreground border-0">{off}% OFF</Badge>}
           </div>
           <div className="grid grid-cols-5 gap-2 mt-3">
             {product.images.map((img, i) => (
               <button key={i} onClick={()=>setActiveImg(i)} className={`relative aspect-square rounded-md overflow-hidden border-2 ${activeImg===i ? 'border-maroon':'border-border'}`}>
-                <Image src={img} alt="" fill className="object-cover" sizes="100px" unoptimized />
+                <Image src={img} alt="" fill className="object-cover" sizes="100px" />
               </button>
             ))}
           </div>
@@ -197,7 +197,7 @@ export default function ProductDetailClient({ product, slug }) {
 
       {zoom && (
         <div onClick={()=>setZoom(false)} className="fixed inset-0 bg-black/90 z-50 grid place-items-center p-4 cursor-zoom-out">
-          <Image src={product.images[activeImg]} alt={product.title} width={1200} height={1600} className="object-contain max-h-[90vh] w-auto" unoptimized />
+          <Image src={product.images[activeImg]} alt={product.title} width={1200} height={1600} className="object-contain max-h-[90vh] w-auto" />
         </div>
       )}
     </div>

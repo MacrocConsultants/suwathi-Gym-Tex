@@ -184,7 +184,7 @@ function AdminDash({ token, onLogout }) {
             {products.map(p => (
               <Card key={p.id}>
                 <div className="relative aspect-[3/4] bg-muted rounded-t-lg overflow-hidden">
-                  <Image src={p.images?.[0]} alt={p.title} fill className="object-cover" sizes="250px" unoptimized />
+                  <Image src={p.images?.[0]} alt={p.title} fill className="object-cover" sizes="250px" />
                   <button onClick={()=>deleteProduct(p.id)} className="absolute top-2 right-2 bg-white/95 rounded-full p-1.5 shadow hover:bg-destructive hover:text-white"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
                 <CardContent className="p-3">
@@ -299,7 +299,7 @@ function ProductForm({ token, onSaved }) {
             <div className="flex flex-wrap gap-2 mt-1">
               {form.images.map((u,i)=>(
                 <div key={i} className="relative h-20 w-20 rounded overflow-hidden border border-border">
-                  <Image src={u} alt="" fill className="object-cover" sizes="80px" unoptimized />
+                  <Image src={u} alt="" fill className="object-cover" sizes="80px" />
                   <button onClick={()=>setForm(s=>({...s,images:s.images.filter((_,j)=>j!==i)}))} className="absolute top-0 right-0 bg-white/90 p-0.5"><X className="h-3 w-3" /></button>
                 </div>
               ))}
@@ -398,7 +398,7 @@ function CategoriesManager({ token, categories, onChange }) {
             <div>
               <Label>Image</Label>
               <div className="flex items-center gap-2 mt-1">
-                {newImg ? <div className="relative h-10 w-10 rounded overflow-hidden border"><Image src={newImg} alt="" fill className="object-cover" sizes="50px" unoptimized /></div> : null}
+                {newImg ? <div className="relative h-10 w-10 rounded overflow-hidden border"><Image src={newImg} alt="" fill className="object-cover" sizes="50px" /></div> : null}
                 <label className="px-3 py-2 rounded-md border border-dashed text-sm cursor-pointer hover:border-maroon flex items-center gap-1">
                   <Upload className="h-4 w-4" /> {busy?'Uploading...':'Upload'}
                   <input type="file" accept="image/*" className="hidden" onChange={onNewUpload} disabled={busy || !cloudReady} />
@@ -419,7 +419,7 @@ function CategoriesManager({ token, categories, onChange }) {
             {categories.map(c => (
               <div key={c.slug} className={`flex items-center gap-4 p-3 rounded-lg border ${c.active === false ? 'bg-muted/50 opacity-70' : 'bg-card'}`}>
                 <div className="relative h-14 w-14 rounded-md overflow-hidden bg-muted shrink-0">
-                  {c.image && <Image src={c.image} alt={c.name} fill className="object-cover" sizes="60px" unoptimized />}
+                  {c.image && <Image src={c.image} alt={c.name} fill className="object-cover" sizes="60px" />}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="font-medium">{c.name}</div>
@@ -521,7 +521,7 @@ function SettingsManager({ token }) {
           {uploading === field ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Upload
           <input type="file" accept="image/*" className="hidden" onChange={(e)=>{const f=e.target.files?.[0]; if(f) uploadTo(field, f); e.target.value='';}} disabled={uploading || !cloudReady} />
         </label>
-        {s[field] && <div className="relative h-10 w-10 rounded overflow-hidden border shrink-0"><Image src={s[field]} alt="" fill className="object-cover" sizes="50px" unoptimized /></div>}
+        {s[field] && <div className="relative h-10 w-10 rounded overflow-hidden border shrink-0"><Image src={s[field]} alt="" fill className="object-cover" sizes="50px" /></div>}
       </div>
     </div>
   );

@@ -48,7 +48,7 @@ function Cart() {
           {items.map(it => (
             <div key={it.key} className="flex gap-4 bg-card border border-border rounded-lg p-3">
               <Link href={`/products/${it.slug}`} className="relative h-28 w-24 shrink-0 rounded-md overflow-hidden bg-muted">
-                <Image src={it.image} alt={it.title} fill className="object-cover" sizes="100px" unoptimized />
+                <Image src={it.image} alt={it.title} fill className="object-cover" sizes="100px" />
               </Link>
               <div className="flex-1 min-w-0">
                 <Link href={`/products/${it.slug}`}><h3 className="font-medium hover:text-maroon line-clamp-2">{it.title}</h3></Link>

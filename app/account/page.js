@@ -77,7 +77,7 @@ function Account() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {wishProducts.map(p => (
                 <Link key={p.id} href={`/products/${p.slug}`} className="block group">
-                  <div className="relative aspect-[3/4] rounded-lg overflow-hidden bg-muted"><Image src={p.images[0]} alt={p.title} fill className="object-cover" sizes="200px" unoptimized /></div>
+                  <div className="relative aspect-[3/4] rounded-lg overflow-hidden bg-muted"><Image src={p.images[0]} alt={p.title} fill className="object-cover" sizes="200px" /></div>
                   <div className="text-sm mt-2 line-clamp-2 group-hover:text-maroon">{p.title}</div>
                   <div className="font-semibold text-maroon">{formatINR(p.price)}</div>
                 </Link>

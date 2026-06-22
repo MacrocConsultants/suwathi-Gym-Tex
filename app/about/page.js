@@ -19,7 +19,7 @@ export default async function About() {
 
       <section className="container py-12 grid md:grid-cols-2 gap-10 items-center">
         <div className="relative aspect-[4/5] rounded-xl overflow-hidden shadow-xl">
-          <Image src="https://images.pexels.com/photos/10317127/pexels-photo-10317127.jpeg?auto=compress&cs=tinysrgb&dpr=2&w=900" alt="Authentic textiles" fill className="object-cover" sizes="600px" unoptimized />
+          <Image src="https://images.pexels.com/photos/10317127/pexels-photo-10317127.jpeg?auto=compress&cs=tinysrgb&dpr=2&w=900" alt="Authentic textiles" fill className="object-cover" sizes="600px" />
         </div>
         <div>
           <h2 className="font-display text-3xl text-maroon">Crafted by hands, chosen with love.</h2>

@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { Heart, ShoppingBag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useCart } from '@/lib/cart-context';
 import { formatINR, discountPct } from '@/lib/format';
+import OptimizedImage from '@/components/site/OptimizedImage';
 
 export default function ProductCard({ product }) {
   const { addToCart, toggleWishlist, wishlist } = useCart();
@@ -15,7 +15,7 @@ export default function ProductCard({ product }) {
   return (
     <div className="group bg-card rounded-lg overflow-hidden border border-border card-hover relative">
       <Link href={`/products/${product.slug}`} className="block relative aspect-[3/4] overflow-hidden bg-muted">
-        <Image src={product.images[0]} alt={product.title} fill sizes="(max-width: 768px) 50vw, 25vw" className="object-cover transition-transform duration-500 group-hover:scale-105" unoptimized />
+        <OptimizedImage src={product.images[0]} alt={product.title} fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" className="object-cover transition-transform duration-500 group-hover:scale-105" />
         {product.badges?.length > 0 && (
           <div className="absolute top-2 left-2 flex flex-col gap-1">
             {product.badges.map(b => (

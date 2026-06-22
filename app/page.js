@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { useMemo } from 'react';
+import OptimizedImage from '@/components/site/OptimizedImage';
 import { ArrowRight, Truck, ShieldCheck, RefreshCw, Award, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -51,7 +51,7 @@ function Home() {
           </div>
           <div className="relative">
             <div className="relative aspect-[4/5] rounded-2xl overflow-hidden shadow-2xl shadow-maroon/30">
-              <Image src="https://images.unsplash.com/photo-1610030469983-98e550d6193c?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200" alt="Premium silk saree" fill className="object-cover" priority unoptimized />
+              <OptimizedImage src="https://images.unsplash.com/photo-1610030469983-98e550d6193c?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200" alt="Premium silk saree" fill sizes="(max-width: 1024px) 100vw, 50vw" priority className="object-cover" />
             </div>
             <div className="absolute -bottom-6 -left-6 bg-card rounded-xl shadow-xl p-4 border border-border max-w-[200px] hidden md:block">
               <div className="flex items-center gap-1 text-secondary"><Star className="h-4 w-4 fill-current" /><Star className="h-4 w-4 fill-current" /><Star className="h-4 w-4 fill-current" /><Star className="h-4 w-4 fill-current" /><Star className="h-4 w-4 fill-current" /></div>
@@ -92,7 +92,7 @@ function Home() {
           {CATEGORIES.map(c => (
             <Link key={c.slug} href={`/products?category=${c.slug}`} className="group block">
               <div className="relative aspect-square rounded-full overflow-hidden border-4 border-secondary/30 group-hover:border-secondary transition">
-                <Image src={c.image} alt={c.name} fill className="object-cover group-hover:scale-110 transition duration-500" sizes="200px" unoptimized />
+                <OptimizedImage src={c.image} alt={c.name} fill className="object-cover group-hover:scale-110 transition duration-500" sizes="(max-width: 640px) 40vw, 200px" />
               </div>
               <p className="text-center font-medium mt-3 group-hover:text-maroon">{c.name}</p>
             </Link>
@@ -112,7 +112,7 @@ function Home() {
             </Link>
           </div>
           <div className="relative aspect-video md:aspect-square">
-            <Image src="https://images.pexels.com/photos/37054322/pexels-photo-37054322.jpeg?auto=compress&cs=tinysrgb&dpr=2&w=900" alt="Festival" fill className="object-cover" sizes="600px" unoptimized />
+            <OptimizedImage src="https://images.pexels.com/photos/37054322/pexels-photo-37054322.jpeg?auto=compress&cs=tinysrgb&dpr=2&w=900" alt="Festival" fill className="object-cover" sizes="(max-width:768px) 100vw, 600px" />
           </div>
         </div>
       </section>
