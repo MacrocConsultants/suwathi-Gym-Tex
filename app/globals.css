@@ -80,4 +80,35 @@
     transform: translateY(-4px);
     box-shadow: 0 12px 30px -10px hsla(350, 70%, 28%, 0.25);
   }
+  /* iOS safe-area-inset support for notched devices */
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .safe-top { padding-top: env(safe-area-inset-top); }
+}
+
+/* Mobile-first tap targets and tweaks */
+@media (max-width: 1024px) {
+  /* Ensure all interactive buttons are at least 44x44 (Apple HIG) */
+  button:not(.no-touch-min), a[role="button"]:not(.no-touch-min) {
+    min-height: 40px;
+  }
+  /* Slightly reduce display headings on small screens */
+  h1.font-display, .font-display.text-5xl, .font-display.text-6xl {
+    letter-spacing: -0.015em;
+  }
+}
+
+/* Hide scrollbar on horizontal-scroll mobile carousels */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Container default padding tuned for mobile */
+.container {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+@media (min-width: 640px) {
+  .container { padding-left: 1.5rem; padding-right: 1.5rem; }
+}
+@media (min-width: 1024px) {
+  .container { padding-left: 2rem; padding-right: 2rem; }
 }

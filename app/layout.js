@@ -3,8 +3,19 @@ import { Providers } from './providers';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
 import WhatsAppButton from '@/components/site/WhatsAppButton';
+import MobileBottomNav from '@/components/site/MobileBottomNav';
 import { getSettings, buildPageMeta } from '@/lib/server/settings';
 import Script from 'next/script';
+
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#7a1f2e' },
+    { media: '(prefers-color-scheme: dark)', color: '#5a131e' },
+  ],
+};
 
 export async function generateMetadata() {
   const s = await getSettings();
@@ -64,9 +75,10 @@ export default async function RootLayout({ children }) {
         ) : null}
         <Providers settings={s}>
           <Header settings={s} />
-          <main className="min-h-[60vh]">{children}</main>
+          <main className="min-h-[60vh] pb-16 lg:pb-0">{children}</main>
           <Footer settings={s} />
           <WhatsAppButton phone={s.whatsapp_phone} />
+          <MobileBottomNav />
         </Providers>
       </body>
     </html>

@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import ProductCard from '@/components/site/ProductCard';
 import { Star, Heart, ShoppingBag, Share2, Truck, ShieldCheck, RefreshCw, MessageCircle, Check } from 'lucide-react';
+import MobileStickyAddToCart from '@/components/site/MobileStickyAddToCart';
 
 export default function ProductDetailClient({ product, slug }) {
   if (!product) notFound();
@@ -61,7 +62,7 @@ export default function ProductDetailClient({ product, slug }) {
   };
 
   return (
-    <div className="container py-6">
+    <div className="container py-6 pb-32 lg:pb-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <nav className="text-xs text-muted-foreground mb-4">
         <Link href="/" className="hover:text-maroon">Home</Link> / <Link href="/products" className="hover:text-maroon">Products</Link> / <span className="text-foreground">{product.title}</span>
@@ -200,6 +201,8 @@ export default function ProductDetailClient({ product, slug }) {
           <Image src={product.images[activeImg]} alt={product.title} width={1200} height={1600} className="object-contain max-h-[90vh] w-auto" />
         </div>
       )}
+
+      <MobileStickyAddToCart product={product} color={color} size={size} qty={qty} onWhatsApp={onOrderWA} />
     </div>
   );
 }
